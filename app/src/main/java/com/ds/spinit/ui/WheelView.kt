@@ -4,10 +4,14 @@ package com.ds.spinit.ui
 import android.content.Context
 import android.graphics.*
 import android.util.AttributeSet
+import android.view.GestureDetector
+import android.view.MotionEvent
 import android.view.View
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 class WheelView @JvmOverloads constructor(
     context: Context,
@@ -21,17 +25,50 @@ class WheelView @JvmOverloads constructor(
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var choices = listOf<String>()
     private var currentRotation = 0f
+    private var onChoiceLongPressListener: ((Int) -> Unit)? = null
 
-    private val colors = listOf(
-        Color.parseColor("#FF6B9D"),
-        Color.parseColor("#C44569"),
-        Color.parseColor("#FFA07A"),
-        Color.parseColor("#EE5A6F"),
-        Color.parseColor("#F8B500"),
-        Color.parseColor("#FDA085"),
-        Color.parseColor("#F6D365"),
-        Color.parseColor("#FFA62E")
+    private val colorPalette = listOf(
+        Color.parseColor("#02010a"),
+        Color.parseColor("#04052e"),
+        Color.parseColor("#140152"),
+        Color.parseColor("#22007c"),
+        Color.parseColor("#0d00a4"),
+        Color.parseColor("#59a5d8"),
+        Color.parseColor("#84d2f6"),
+        Color.parseColor("#3E78B2"),
+        Color.parseColor("#9AC6C5")
     )
+    private var segmentColors = listOf<Int>()
+
+    private val gestureDetector =
+        GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
+            override fun onLongPress(e: MotionEvent) {
+                if (choices.isEmpty()) return
+
+                val centerX = width / 2f
+                val centerY = height / 2f
+                val dx = e.x - centerX
+                val dy = e.y - centerY
+                val distance = sqrt(dx * dx + dy * dy)
+                val radius = min(width, height) / 2f - 60f
+
+                // Check if touch is within the wheel
+                if (distance > radius || distance < 35f) return
+
+                // Calculate the angle of touch
+                var angle = Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+                angle = (angle + 360f) % 360f
+
+                // Adjust for current rotation and pointer position (pointer is at top = 270 degrees)
+                val adjustedAngle = (angle - currentRotation + 90f + 360f) % 360f
+
+                // Calculate which segment was touched
+                val degreesPerSection = 360f / choices.size
+                val segmentIndex = (adjustedAngle / degreesPerSection).toInt() % choices.size
+
+                onChoiceLongPressListener?.invoke(segmentIndex)
+            }
+        })
 
     init {
         textPaint.color = Color.WHITE
@@ -50,12 +87,102 @@ class WheelView @JvmOverloads constructor(
 
     fun setChoices(newChoices: List<String>) {
         choices = newChoices
+        segmentColors = generateDistinctColors(newChoices.size)
         invalidate()
+    }
+
+    fun addChoice(choice: String) {
+        choices = choices + choice
+
+        if (segmentColors.isEmpty()) {
+            segmentColors = listOf(colorPalette[0])
+        } else {
+            val previousColor = segmentColors.last()
+            val firstColor = segmentColors.first()
+
+            // Avoid previous color and potentially the first color
+            val options = colorPalette.filter {
+                it != previousColor && (choices.size <= 2 || it != firstColor)
+            }
+
+            // Prefer unused colors
+            val unusedColors = options.filter { it !in segmentColors }
+            val nextColor = if (unusedColors.isNotEmpty()) {
+                unusedColors.random()
+            } else {
+                options.random()
+            }
+
+            segmentColors = segmentColors + nextColor
+        }
+
+        invalidate()
+    }
+
+    fun removeChoice(index: Int) {
+        if (index < 0 || index >= choices.size) return
+
+        choices = choices.filterIndexed { i, _ -> i != index }
+        segmentColors = segmentColors.filterIndexed { i, _ -> i != index }
+
+        invalidate()
+    }
+
+    fun clearChoices() {
+        choices = emptyList()
+        segmentColors = emptyList()
+        invalidate()
+    }
+
+    private fun generateDistinctColors(count: Int): List<Int> {
+        if (count == 0) return emptyList()
+        if (count == 1) return listOf(colorPalette[0])
+
+        val colors = mutableListOf<Int>()
+
+        // First color
+        val firstColor = colorPalette.random()
+        colors.add(firstColor)
+
+        for (i in 1 until count) {
+            val previousColor = colors[i - 1]
+
+            // Remove previous color from available options
+            val options = colorPalette.filter { it != previousColor }
+
+            // If we're on the last segment, also avoid the first color
+            val finalOptions = if (i == count - 1 && count > 2) {
+                options.filter { it != firstColor }
+            } else {
+                options
+            }
+
+            // Pick a color, preferring unused colors
+            val unusedColors = finalOptions.filter { it !in colors }
+            val nextColor = if (unusedColors.isNotEmpty()) {
+                unusedColors.random()
+            } else {
+                finalOptions.random()
+            }
+
+            colors.add(nextColor)
+        }
+
+        return colors
+    }
+
+    fun setOnChoiceLongPressListener(listener: (Int) -> Unit) {
+        onChoiceLongPressListener = listener
     }
 
     override fun setRotation(degrees: Float) {
         currentRotation = degrees
         invalidate()
+    }
+
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        gestureDetector.onTouchEvent(event)
+        return true
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -93,7 +220,7 @@ class WheelView @JvmOverloads constructor(
         canvas.rotate(currentRotation, centerX, centerY)
 
         for (i in choices.indices) {
-            paint.color = colors[i % colors.size]
+            paint.color = segmentColors[i]
             paint.style = Paint.Style.FILL
 
             val startAngle = i * degreesPerSection - 90f
@@ -114,8 +241,15 @@ class WheelView @JvmOverloads constructor(
             canvas.rotate(angle + 90f, x, y)
             textPaint.color = Color.WHITE
             textPaint.textSize = 44f
-            val text = if (choices[i].length > 10) choices[i].substring(0, 10) + "..." else choices[i]
-            canvas.drawText(text, x, y + 12f, textPaint)
+
+            val text = choices[i]
+            val displayText = if (text.length > 10) {
+                text.substring(0, 10) + "..."
+            } else {
+                text
+            }
+
+            canvas.drawText(displayText, x, y + 12f, textPaint)
             canvas.restore()
 
             paint.color = Color.parseColor("#40FFFFFF")
