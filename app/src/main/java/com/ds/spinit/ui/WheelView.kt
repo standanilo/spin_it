@@ -18,28 +18,34 @@ class WheelView @JvmOverloads constructor(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val pointerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var choices = listOf<String>()
     private var currentRotation = 0f
 
     private val colors = listOf(
-        Color.parseColor("#FF6B6B"),
-        Color.parseColor("#4ECDC4"),
-        Color.parseColor("#45B7D1"),
+        Color.parseColor("#FF6B9D"),
+        Color.parseColor("#C44569"),
         Color.parseColor("#FFA07A"),
-        Color.parseColor("#98D8C8"),
-        Color.parseColor("#F7DC6F"),
-        Color.parseColor("#BB8FCE"),
-        Color.parseColor("#85C1E2")
+        Color.parseColor("#EE5A6F"),
+        Color.parseColor("#F8B500"),
+        Color.parseColor("#FDA085"),
+        Color.parseColor("#F6D365"),
+        Color.parseColor("#FFA62E")
     )
 
     init {
         textPaint.color = Color.WHITE
         textPaint.textAlign = Paint.Align.CENTER
-        textPaint.textSize = 40f
-        textPaint.typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        textPaint.textSize = 44f
+        textPaint.typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        textPaint.setShadowLayer(4f, 0f, 2f, Color.parseColor("#40000000"))
 
-        pointerPaint.color = Color.parseColor("#2C3E50")
+        pointerPaint.color = Color.parseColor("#1A1A2E")
         pointerPaint.style = Paint.Style.FILL
+        pointerPaint.setShadowLayer(8f, 0f, 4f, Color.parseColor("#80000000"))
+
+        shadowPaint.color = Color.parseColor("#30000000")
+        shadowPaint.style = Paint.Style.FILL
     }
 
     fun setChoices(newChoices: List<String>) {
@@ -56,25 +62,36 @@ class WheelView @JvmOverloads constructor(
         super.onDraw(canvas)
 
         if (choices.isEmpty()) {
-            // Draw empty state
-            paint.color = Color.parseColor("#E0E0E0")
-            val radius = min(width, height) / 2f - 50f
+            paint.color = Color.parseColor("#2D2D44")
+            paint.style = Paint.Style.FILL
+            val radius = min(width, height) / 2f - 60f
+
+            canvas.drawCircle(width / 2f + 4f, height / 2f + 4f, radius, shadowPaint)
             canvas.drawCircle(width / 2f, height / 2f, radius, paint)
 
-            textPaint.color = Color.parseColor("#757575")
-            canvas.drawText("Add choices to spin!", width / 2f, height / 2f, textPaint)
+            paint.color = Color.parseColor("#3D3D54")
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 3f
+            canvas.drawCircle(width / 2f, height / 2f, radius, paint)
+
+            textPaint.color = Color.parseColor("#8F8FA8")
+            textPaint.textSize = 48f
+            canvas.drawText("Add choices", width / 2f, height / 2f - 10f, textPaint)
+            textPaint.textSize = 36f
+            canvas.drawText("to spin!", width / 2f, height / 2f + 40f, textPaint)
             return
         }
 
-        val radius = min(width, height) / 2f - 50f
+        val radius = min(width, height) / 2f - 60f
         val centerX = width / 2f
         val centerY = height / 2f
         val degreesPerSection = 360f / choices.size
 
+        canvas.drawCircle(centerX + 6f, centerY + 6f, radius + 8f, shadowPaint)
+
         canvas.save()
         canvas.rotate(currentRotation, centerX, centerY)
 
-        // Draw wheel sections
         for (i in choices.indices) {
             paint.color = colors[i % colors.size]
             paint.style = Paint.Style.FILL
@@ -88,23 +105,22 @@ class WheelView @JvmOverloads constructor(
             )
             canvas.drawArc(rectF, startAngle, degreesPerSection, true, paint)
 
-            // Draw text
             val angle = startAngle + degreesPerSection / 2
-            val textRadius = radius * 0.7f
+            val textRadius = radius * 0.65f
             val x = centerX + textRadius * cos(Math.toRadians(angle.toDouble())).toFloat()
             val y = centerY + textRadius * sin(Math.toRadians(angle.toDouble())).toFloat()
 
             canvas.save()
             canvas.rotate(angle + 90f, x, y)
             textPaint.color = Color.WHITE
-            val text = if (choices[i].length > 12) choices[i].substring(0, 12) + "..." else choices[i]
-            canvas.drawText(text, x, y + 10f, textPaint)
+            textPaint.textSize = 44f
+            val text = if (choices[i].length > 10) choices[i].substring(0, 10) + "..." else choices[i]
+            canvas.drawText(text, x, y + 12f, textPaint)
             canvas.restore()
 
-            // Draw separator lines
-            paint.color = Color.WHITE
+            paint.color = Color.parseColor("#40FFFFFF")
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 3f
+            paint.strokeWidth = 4f
             val lineAngle = (i + 1) * degreesPerSection - 90f
             val lineEndX = centerX + radius * cos(Math.toRadians(lineAngle.toDouble())).toFloat()
             val lineEndY = centerY + radius * sin(Math.toRadians(lineAngle.toDouble())).toFloat()
@@ -113,17 +129,23 @@ class WheelView @JvmOverloads constructor(
 
         canvas.restore()
 
-        // Draw center circle
-        paint.color = Color.parseColor("#2C3E50")
+        paint.color = Color.parseColor("#1A1A2E")
         paint.style = Paint.Style.FILL
-        canvas.drawCircle(centerX, centerY, 30f, paint)
+        canvas.drawCircle(centerX, centerY, 35f, paint)
 
-        // Draw pointer at top
+        paint.color = Color.parseColor("#FFD700")
+        canvas.drawCircle(centerX, centerY, 28f, paint)
+
         val pointerPath = Path()
-        pointerPath.moveTo(centerX, 30f)
-        pointerPath.lineTo(centerX - 30f, 80f)
-        pointerPath.lineTo(centerX + 30f, 80f)
+        pointerPath.moveTo(centerX, 20f)
+        pointerPath.lineTo(centerX - 35f, 75f)
+        pointerPath.lineTo(centerX + 35f, 75f)
         pointerPath.close()
         canvas.drawPath(pointerPath, pointerPaint)
+
+        paint.color = Color.parseColor("#FFD700")
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 5f
+        canvas.drawPath(pointerPath, paint)
     }
 }
